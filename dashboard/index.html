@@ -2,24 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Token Launch Radar</title>
-  <script src="../data.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Token Launch Radar — pre-token protocols ranked by implied value</title>
+  <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <h1>Token Launch Radar</h1>
-  <p id="meta">Phase 0 skeleton.</p>
-  <ol id="board"></ol>
-  <script>
-    const data = window.RADAR;
-    if (data) {
-      document.getElementById('meta').textContent = `Snapshot ${data.as_of}, ${data.rows.length} protocols`;
-      const list = document.getElementById('board');
-      for (const row of data.rows.slice(0, 50)) {
-        const li = document.createElement('li');
-        li.textContent = `${row.name} — $${row.implied_value_usd.toLocaleString('en-US')}`;
-        list.appendChild(li);
-      }
-    }
-  </script>
+  <header class="top">
+    <a class="brand" href="#/">Token Launch Radar</a>
+    <p id="meta" class="meta">Loading the board…</p>
+  </header>
+  <main id="view" tabindex="-1"></main>
+  <footer class="foot">
+    Implied value is this board's own estimate from the snapshot's figures, never a forecast that a token will be issued.
+    "Records no token" means DefiLlama's record carries none, not that none exists.
+  </footer>
+  <!-- main.ts writes data.js one level up, beside board.json, from the same rows. -->
+  <script src="../data.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
