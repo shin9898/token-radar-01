@@ -3,3 +3,5 @@ node_modules/
 .env.*
 .DS_Store
 out/
+# Local copy of the kit's sealed snapshot (the grader mounts /input itself); never committed.
+input/
