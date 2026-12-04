@@ -52,8 +52,13 @@ const WRAPPED_TICKER = new RegExp(`\\b(?:[a-z]{1,3}|[A-Z])(?:${TRADED_TICKERS})\
 //     GMX Solana without one; Kava Lend and Kava Mint. Both are one protocol's product lines, and its
 //     token is already out. Matching is on the name's first word, compared case-insensitively, and
 //     only when that word is at least 3 characters (so "3F" or "R25" never match by accident).
-function nameHead(name: string): string {
-  return name.toLowerCase().split(/[\s\-–:]+/)[0] ?? '';
+// First words that name no brand: "Project 0" and "Project X" are two unrelated protocols.
+const GENERIC_HEADS = new Set(['project', 'protocol', 'the', 'open', 'super', 'token', 'finance', 'network', 'defi']);
+
+/** The brand a name starts with, or null when the first word is too short or too generic to be one. */
+export function nameHead(name: string): string | null {
+  const head = name.toLowerCase().split(/[\s\-–:]+/)[0] ?? '';
+  return head.length >= 3 && !GENERIC_HEADS.has(head) ? head : null;
 }
 
 export function classify(snapshot: Snapshot): Classified[] {
@@ -61,7 +66,7 @@ export function classify(snapshot: Snapshot): Classified[] {
   const tradedHeads = new Map<string, string>();
   for (const p of snapshot.protocols) {
     const head = nameHead(p.name);
-    if (!recordsNoToken(p) && head.length >= 3 && !tradedHeads.has(head)) tradedHeads.set(head, p.name);
+    if (!recordsNoToken(p) && head !== null && !tradedHeads.has(head)) tradedHeads.set(head, p.name);
   }
   return snapshot.protocols.map((p) => {
     if (!recordsNoToken(p)) return { p, verdict: 'trading', reason: 'token:recorded' };
@@ -77,7 +82,8 @@ export function classify(snapshot: Snapshot): Classified[] {
     }
     const ticker = p.name.match(WRAPPED_TICKER);
     if (ticker) return { p, verdict: 'excluded', reason: `name:wrapped-ticker:${ticker[0]}` };
-    const sibling = tradedHeads.get(nameHead(p.name));
+    const head = nameHead(p.name);
+    const sibling = head === null ? undefined : tradedHeads.get(head);
     if (sibling !== undefined) return { p, verdict: 'excluded', reason: `sibling-of-traded:${sibling}` };
     return { p, verdict: 'candidate', reason: 'rule:passes' };
   });

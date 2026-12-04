@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-board.ts';
 import { loadSnapshot } from './lib/snapshot.ts';
-import { classify } from './lib/classify.ts';
+import { classify, nameHead } from './lib/classify.ts';
 import { buildMultiples, value } from './lib/value.ts';
 import { farmSteps } from './lib/farm.ts';
 
@@ -43,12 +43,26 @@ const ranked = classified
   .map((c) => ({ c, v: value(c.p, snapshot, multiples) }))
   .sort((a, b) => b.v.implied_value_usd - a.v.implied_value_usd || (a.c.p.slug < b.c.p.slug ? -1 : 1));
 
+// Product families on the board: Exponent Yield Exchange, Exponent Risk Tranching and Exponent Strategy
+// Vaults record no token between them, so one launch would likely cover all three. Each keeps its own
+// row and value (their sum is the family's), and its farm plan names the others.
+const families = new Map<string, string[]>();
+for (const { c } of ranked) {
+  const head = nameHead(c.p.name);
+  if (head !== null) families.set(head, [...(families.get(head) ?? []), c.p.name]);
+}
+const siblingsOf = (name: string) => {
+  const head = nameHead(name);
+  return head === null ? [] : (families.get(head) ?? []).filter((n) => n !== name);
+};
+
 const rows = ranked.map(({ c, v }, i) => ({
   slug: c.p.slug,
   name: c.p.name,
   rank: i + 1,
   implied_value_usd: v.implied_value_usd,
-  farm_steps: farmSteps(c.p),
+  farm_steps: farmSteps(c.p, { implied_value_usd: v.implied_value_usd, days_tracked: v.days_tracked, siblings: siblingsOf(c.p.name) }),
+  family: siblingsOf(c.p.name),
   category: c.p.category,
   chains: c.p.chains,
   tvl_usd: c.p.tvl_usd,
