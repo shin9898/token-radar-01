@@ -19,7 +19,7 @@ export type Verdict =
   | 'watchlist' // on the house list: records no token, no parent protocol
   | 'candidate' // passes the house rule and our derivative tests
   | 'trading' // records a token: a comparable for the value model
-  | 'excluded'; // a wrapped / staked / bridged / exchange product, or a versioned duplicate
+  | 'excluded'; // a wrapped / staked / bridged / exchange product, a versioned duplicate, or a module of a traded chain
 
 export interface Classified {
   p: Protocol;
@@ -52,6 +52,20 @@ const WRAPPED_TICKER = new RegExp(`\\b(?:[a-z]{1,3}|[A-Z])(?:${TRADED_TICKERS})\
 //     GMX Solana without one; Kava Lend and Kava Mint. Both are one protocol's product lines, and its
 //     token is already out. Matching is on the name's first word, compared case-insensitively, and
 //     only when that word is at least 3 characters (so "3F" or "R25" never match by accident).
+// (d) A chain's own module, named after the chain it runs on, where that chain's coin already trades:
+//     XRPL DEX is the XRP Ledger's built-in order book (XRP), Stellar DEX / AMM are Stellar's (XLM),
+//     Plasma One is Plasma's card (XPL). Such a product launches no token of its own: the chain's coin
+//     is its token. The snapshot carries no chain list with tokens, so the chains are named here, each
+//     with the name words DefiLlama writes for it; a protocol is matched only when its name's first word
+//     is one of those words AND the chain is one of its own chains (a "Stellar" brand on Ethereum stays).
+//     Chains whose coin we could not confirm as trading on the snapshot day (Tempo, Katana, Reya) are
+//     left out on purpose.
+const TRADED_CHAINS: Record<string, string[]> = {
+  Ripple: ['xrpl', 'xrp', 'ripple'],
+  Stellar: ['stellar'],
+  Plasma: ['plasma'],
+  XION: ['xion'],
+};
 // First words that name no brand: "Project 0" and "Project X" are two unrelated protocols.
 const GENERIC_HEADS = new Set(['project', 'protocol', 'the', 'open', 'super', 'token', 'finance', 'network', 'defi']);
 
@@ -85,6 +99,9 @@ export function classify(snapshot: Snapshot): Classified[] {
     const head = nameHead(p.name);
     const sibling = head === null ? undefined : tradedHeads.get(head);
     if (sibling !== undefined) return { p, verdict: 'excluded', reason: `sibling-of-traded:${sibling}` };
+    const word = p.name.toLowerCase().split(/[\s\-–:]+/)[0] ?? '';
+    const chain = p.chains.find((c) => TRADED_CHAINS[c]?.includes(word));
+    if (chain !== undefined) return { p, verdict: 'excluded', reason: `chain-native:${chain}` };
     return { p, verdict: 'candidate', reason: 'rule:passes' };
   });
 }

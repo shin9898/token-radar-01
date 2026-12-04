@@ -180,12 +180,14 @@
     'wrapper-category': 'Ours: a wrapped-BTC or stablecoin-wrapper category',
     'name:wrapped-ticker': 'Ours: a traded ticker with a receipt affix (stHYPE, avETH)',
     'sibling-of-traded': 'Ours: a product line of a brand whose token already trades',
+    'chain-native': "Ours: a chain's own module where the chain's coin trades (XRPL DEX, Stellar DEX)",
   };
   function reasonKey(reason) {
     if (reason.startsWith('category:')) return 'category';
     if (reason.startsWith('wrapper-category:')) return 'wrapper-category';
     if (reason.startsWith('name:wrapped-ticker:')) return 'name:wrapped-ticker';
     if (reason.startsWith('sibling-of-traded:')) return 'sibling-of-traded';
+    if (reason.startsWith('chain-native:')) return 'chain-native';
     return reason;
   }
   function renderLeftOff() {
