@@ -49,4 +49,11 @@ tbody tr:hover { background: var(--panel); }
 .calc td { white-space: normal; }
 .calc td:last-child { color: var(--muted); }
 .calc .total td { font-weight: 700; border-top: 2px solid var(--line); }
+.leftoff { margin-top: 32px; }
+.leftoff .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.leftoff h3 { font-size: 14px; color: var(--muted); }
+.leftoff td { white-space: normal; }
+.leftoff .ours { columns: 2; color: var(--muted); font-size: 12px; padding-left: 18px; }
+.leftoff .why { color: #5d6b78; }
+.note { color: var(--muted); }
 .steps li { margin-bottom: 8px; max-width: 900px; }

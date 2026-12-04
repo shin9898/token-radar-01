@@ -168,6 +168,57 @@
       .join('');
     const table = el('table', { class: 'board' }, `<thead><tr>${head}</tr></thead><tbody>${body}</tbody>`);
     view.appendChild(table);
+    if (!active.length) view.appendChild(renderLeftOff());
+  }
+
+  // What the board leaves out, and why: the split between tokens still to come and those already out.
+  const REASONS = {
+    category: 'House rule: bridge, liquid staking/restaking, restaked BTC or exchange category',
+    'name:version-suffix': 'House rule: a versioned deployment (V2, 2.0…) of a protocol already counted',
+    'name:wrapped-staked-word': 'House rule: "wrapped", "staked" or "staking" in the name',
+    'name:exchange-prefix': "House rule: an exchange's product (Binance…, OKX…)",
+    'wrapper-category': 'Ours: a wrapped-BTC or stablecoin-wrapper category',
+    'name:wrapped-ticker': 'Ours: a traded ticker with a receipt affix (stHYPE, avETH)',
+    'sibling-of-traded': 'Ours: a product line of a brand whose token already trades',
+  };
+  function reasonKey(reason) {
+    if (reason.startsWith('category:')) return 'category';
+    if (reason.startsWith('wrapper-category:')) return 'wrapper-category';
+    if (reason.startsWith('name:wrapped-ticker:')) return 'name:wrapped-ticker';
+    if (reason.startsWith('sibling-of-traded:')) return 'sibling-of-traded';
+    return reason;
+  }
+  function renderLeftOff() {
+    const counts = new Map();
+    for (const e of data.excluded) {
+      const k = reasonKey(e.reason);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const reasonRows = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, n]) => `<tr><td>${esc(REASONS[k] || k)}</td><td class="num">${n}</td></tr>`)
+      .join('');
+    const ours = data.excluded
+      .filter((e) => !e.reason.startsWith('category:') && !e.reason.startsWith('name:version') && !e.reason.startsWith('name:wrapped-staked') && !e.reason.startsWith('name:exchange'))
+      .map((e) => `<li>${esc(e.name)} <span class="why">${esc(e.reason)}</span></li>`)
+      .join('');
+    const traded = data.trading.filter((t) => t.mcap_usd).sort((a, b) => b.mcap_usd - a.mcap_usd);
+    const tradedRows = traded
+      .slice(0, 8)
+      .map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.symbol || '')}</td><td class="num">${usd(t.mcap_usd)}</td><td class="num">${usd(t.tvl_usd)}</td></tr>`)
+      .join('');
+    return el('section', { class: 'leftoff' },
+      `<h2>Left off the board</h2>` +
+      `<div class="cols"><div>` +
+      `<h3>${data.excluded.length} wrapped, staked, bridged or duplicate products</h3>` +
+      `<table><tbody>${reasonRows}</tbody></table>` +
+      `<ul class="ours">${ours}</ul>` +
+      `</div><div>` +
+      `<h3>${data.trading.length} protocols whose token already trades</h3>` +
+      `<p class="note">They price the multiples: ${traded.length} carry a market cap. The largest:</p>` +
+      `<table><thead><tr><th>Protocol</th><th>Ticker</th><th class="num">Market cap</th><th class="num">TVL</th></tr></thead><tbody>${tradedRows}</tbody></table>` +
+      `</div></div>`,
+    );
   }
 
   // ---- detail --------------------------------------------------------------------------------------
