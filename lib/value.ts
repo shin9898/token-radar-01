@@ -45,14 +45,39 @@ function median(values: number[]): number {
   return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 }
 
+function quantile(sorted: number[], q: number): number {
+  return sorted[Math.floor(q * (sorted.length - 1))]!;
+}
+
 export function buildMultiples(snapshot: Snapshot): Multiples {
-  const comps = snapshot.protocols.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0);
-  const ratio = (p: Protocol) => p.mcap_usd! / p.tvl_usd;
-  const field = median(comps.map(ratio));
+  // One token, one comparable. DefiLlama repeats a token's whole market cap on every deployment that
+  // shares it (Aave V2 and Aave V3 each carry AAVE's), so a ratio per row reads AAVE's cap against one
+  // deployment's TVL (19× for Aave V2). Rows are grouped by gecko_id (else symbol): the cap is read once
+  // against the TVL of every row of that token, and the group takes the category of its largest row.
+  const tokens = new Map<string, { mcap: number; tvl: number; lead: Protocol }>();
+  for (const p of snapshot.protocols) {
+    const key = p.gecko_id ?? p.symbol;
+    if (key === null || p.tvl_usd <= 0) continue;
+    const t = tokens.get(key);
+    if (!t) tokens.set(key, { mcap: p.mcap_usd ?? 0, tvl: p.tvl_usd, lead: p });
+    else {
+      t.mcap = Math.max(t.mcap, p.mcap_usd ?? 0);
+      t.tvl += p.tvl_usd;
+      if (p.tvl_usd > t.lead.tvl_usd) t.lead = p;
+    }
+  }
+  const comps = [...tokens.values()].filter((t) => t.mcap > 0).map((t) => ({ category: t.lead.category, ratio: t.mcap / t.tvl }));
+  // Winsorise to the field's 5th–95th percentile: a token priced at 400× its TVL (a prediction market's)
+  // or 0.0003× (a bridge's) says more about that token than about its category.
+  const sorted = comps.map((c) => c.ratio).sort((a, b) => a - b);
+  const lo = quantile(sorted, 0.05);
+  const hi = quantile(sorted, 0.95);
+  for (const c of comps) c.ratio = Math.min(hi, Math.max(lo, c.ratio));
+  const field = median(comps.map((c) => c.ratio));
   const groups = new Map<string, number[]>();
-  for (const p of comps) {
-    const key = p.category ?? 'Uncategorised';
-    groups.set(key, [...(groups.get(key) ?? []), ratio(p)]);
+  for (const c of comps) {
+    const key = c.category ?? 'Uncategorised';
+    groups.set(key, [...(groups.get(key) ?? []), c.ratio]);
   }
   const byCategory = new Map<string, { multiple: number; count: number; raw: number }>();
   for (const [category, ratios] of groups) {
