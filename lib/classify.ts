@@ -37,8 +37,32 @@ const DERIVATIVE_WORD = /\b(wrapped|staked|staking)\b/i;
 // House rule: a name beginning with an exchange's name is that exchange's product.
 const EXCHANGE_PREFIX = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)/;
 
+// Our additions, for what the house caught with parentProtocol and the snapshot cannot show.
+//
+// (a) Categories whose product is, by definition, another asset wrapped: BTC held by a custodian or a
+//     bridge and re-issued (Anchor BTC, Decentralized BTC), or a stablecoin re-wrapped.
+const WRAPPER_CATEGORIES = new Set(['Anchor BTC', 'Decentralized BTC', 'Stablecoin Wrapper']);
+// (b) A name word that is the ticker of a coin that already trades, with a receipt prefix or suffix
+//     glued on: stHYPE (staked HYPE), USDCx (wrapped USDC), avETH, YBTC, wBTC, ckBTC. The bare ticker
+//     ("Bitcoin", "ETH Vault") does not match: the affix is what marks a derivative receipt. USD alone
+//     is not a ticker here, so a protocol's own dollar (YUSD, thUSD) is not taken for a wrapper.
+const TRADED_TICKERS = 'BTC|ETH|SOL|HYPE|USDC|USDT|XRP|BNB|AVAX|SUI|APT|TON|TRX|ADA';
+const WRAPPED_TICKER = new RegExp(`\\b(?:[a-z]{1,3}|[A-Z])(?:${TRADED_TICKERS})\\b|\\b(?:${TRADED_TICKERS})(?:x|e|0|\\.e)\\b`);
+// (c) A sibling of a protocol whose token already trades: the snapshot lists GMX EVM with a token and
+//     GMX Solana without one; Kava Lend and Kava Mint. Both are one protocol's product lines, and its
+//     token is already out. Matching is on the name's first word, compared case-insensitively, and
+//     only when that word is at least 3 characters (so "3F" or "R25" never match by accident).
+function nameHead(name: string): string {
+  return name.toLowerCase().split(/[\s\-–:]+/)[0] ?? '';
+}
+
 export function classify(snapshot: Snapshot): Classified[] {
   const watch = new Set(snapshot.watchlist);
+  const tradedHeads = new Map<string, string>();
+  for (const p of snapshot.protocols) {
+    const head = nameHead(p.name);
+    if (!recordsNoToken(p) && head.length >= 3 && !tradedHeads.has(head)) tradedHeads.set(head, p.name);
+  }
   return snapshot.protocols.map((p) => {
     if (!recordsNoToken(p)) return { p, verdict: 'trading', reason: 'token:recorded' };
     if (watch.has(p.slug)) return { p, verdict: 'watchlist', reason: 'house:watchlist' };
@@ -48,6 +72,13 @@ export function classify(snapshot: Snapshot): Classified[] {
     if (VERSION_SUFFIX.test(p.name)) return { p, verdict: 'excluded', reason: 'name:version-suffix' };
     if (DERIVATIVE_WORD.test(p.name)) return { p, verdict: 'excluded', reason: 'name:wrapped-staked-word' };
     if (EXCHANGE_PREFIX.test(p.name)) return { p, verdict: 'excluded', reason: 'name:exchange-prefix' };
+    if (p.category !== null && WRAPPER_CATEGORIES.has(p.category)) {
+      return { p, verdict: 'excluded', reason: `wrapper-category:${p.category}` };
+    }
+    const ticker = p.name.match(WRAPPED_TICKER);
+    if (ticker) return { p, verdict: 'excluded', reason: `name:wrapped-ticker:${ticker[0]}` };
+    const sibling = tradedHeads.get(nameHead(p.name));
+    if (sibling !== undefined) return { p, verdict: 'excluded', reason: `sibling-of-traded:${sibling}` };
     return { p, verdict: 'candidate', reason: 'rule:passes' };
   });
 }
